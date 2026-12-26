@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My AI Voice</title>
+<meta name="claude:search" content="A text to speech app. Type or paste text, choose English, Hindi or Marathi, use ready lines, set speed and pitch, and play it aloud. It saves your text, has light and dark looks, and opens a photo search on Google.">
+<style>
+:root{--bg:#f4f2ff;--card:#fff;--fg:#1b1830;--line:#d8d3f0;--ac:#6c47ff;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#100e1c;--card:#1d1a30;--fg:#f1efff;--line:#39345a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#100e1c;--card:#1d1a30;--fg:#f1efff;--line:#39345a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:500px;padding:16px;background:var(--bg);color:var(--fg);font-family:sans-serif}
+header{display:flex;justify-content:space-between;align-items:center}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:12px 0}
+textarea,select,input,button,.btn{width:100%;font:inherit;font-size:16px;padding:12px;margin:4px 0;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.row{display:flex;flex-wrap:wrap;gap:6px}.row>*{flex:1}
+.main,.on,.btn{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:bold}
+.btn{display:block;text-align:center;text-decoration:none}
+header button{width:auto}
+</style>
+</head>
+<body>
+<header><h2>🎙️ My AI Voice</h2><button id="theme" aria-label="Light or dark">🌓</button></header>
+<section>
+<div class="row" id="langs"><button data-l="en">English</button><button data-l="hi">हिंदी</button><button data-l="mr">मराठी</button></div>
+<textarea id="text" rows="5" placeholder="Type your text here..."></textarea>
+<div class="row"><button id="paste">📋 Paste</button><button id="clear">🗑️ Clear</button></div>
+<div class="row" id="lines"></div>
+<select id="voice"></select>
+<label>Speed<input id="rate" type="range" min="0.5" max="1.5" step="0.1" value="1"></label>
+<label>Pitch<input id="pitch" type="range" min="0.5" max="1.5" step="0.1" value="1"></label>
+<div class="row"><button id="play" class="main">▶️ Play</button><button id="stop">⏹️ Stop</button></div>
+<p id="msg"></p>
+</section>
+<section>
+<b>🖼️ Photo Search</b>
+<input id="q" type="text" placeholder="Search photos, e.g. tiger">
+<a id="find" class="btn" href="https://www.google.com/imghp" target="_blank" rel="noopener">🔍 Search Photos</a>
+</section>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => $('msg').textContent = t;
+const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const synth = window.speechSynthesis;
+const LINES = {
+  en: ['Welcome to my channel', 'Please like and subscribe', 'Thank you for watching'],
+  hi: ['मेरे चैनल पर आपका स्वागत है', 'वीडियो को लाइक करें', 'देखने के लिए धन्यवाद'],
+  mr: ['माझ्या चॅनलवर आपले स्वागत आहे', 'व्हिडिओ लाईक करा', 'पाहिल्याबद्दल धन्यवाद']
+};
+let lang = load('lang') || 'en', voices = [];
+function showVoices() {
+  voices = synth ? synth.getVoices().filter(v => v.lang.toLowerCase().startsWith(lang)) : [];
+  $('voice').innerHTML = '';
+  voices.forEach((v, i) => $('voice').add(new Option(v.name, i)));
+  if (!voices.length) $('voice').add(new Option('Default voice', ''));
+}
+function setLang(l) {
+  lang = LINES[l] ? l : 'en';
+  save('lang', lang);
+  document.querySelectorAll('#langs button').forEach(b => b.className = b.dataset.l === lang ? 'on' : '');
+  $('lines').innerHTML = '';
+  LINES[lang].forEach(t => {
+    const b = document.createElement('button');
+    b.textContent = t;
+    b.onclick = () => { $('text').value = t; save('text', t); play(); };
+    $('lines').append(b);
+  });
+  say('');
+  showVoices();
+}
+function play() {
+  const text = $('text').value.trim();
+  if (!synth) return say('Voice is not supported here. Open in Chrome.');
+  if (!text) return say('Please type some text first.');
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const v = voices[$('voice').value];
+  u.lang = v ? v.lang.replace('_', '-') : lang + '-IN';
+  if (v) u.voice = v;
+  u.rate = Number($('rate').value);
+  u.pitch = Number($('pitch').value);
+  say(v ? '' : 'This language voice may not be on your phone.');
+  synth.speak(u);
+}
+$('langs').onclick = e => { if (e.target.dataset.l) setLang(e.target.dataset.l); };
+$('play').onclick = play;
+$('stop').onclick = () => synth && synth.cancel();
+$('text').value = load('text') || '';
+$('text').oninput = () => save('text', $('text').value);
+$('clear').onclick = () => { $('text').value = ''; save('text', ''); };
+$('paste').onclick = async () => {
+  try { $('text').value = await navigator.clipboard.readText(); save('text', $('text').value); }
+  catch (e) { say('Press and hold the text box, then tap Paste.'); }
+};
+$('theme').onclick = () => {
+  const dark = getComputedStyle(document.documentElement).colorScheme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  save('theme', document.documentElement.dataset.theme);
+};
+if (load('theme')) document.documentElement.dataset.theme = load('theme');
+$('q').oninput = () => $('find').href = 'https://www.google.com/search?udm=2&safe=active&q=' + encodeURIComponent($('q').value.trim());
+setLang(lang);
+if (synth) synth.onvoiceschanged = showVoices;
+</script>
+</body>
+</html>
